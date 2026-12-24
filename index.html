@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sana bir sürpriz</title>
+<meta name="claude:search" content="Açılınca bol çiçekli pembe lilyum buketinin üç boyutlu olarak çiçek açtığı tek sayfalık bir sürpriz. Sürükleyerek döndürülür, dokununca yeniden açar.">
+<style>
+:root{box-sizing:border-box;color-scheme:dark;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+html,body{margin:0;height:100%;overflow:hidden}
+body{background:radial-gradient(circle at 50% 38%,#4a2b45,#1a1020 55%,#070509);color:#eee;font-family:sans-serif}
+canvas{display:block;touch-action:none;cursor:grab}
+#yazi{position:fixed;left:0;right:0;top:calc(env(safe-area-inset-top,0px) + 6vh);text-align:center;padding:0 16px;font:italic 600 clamp(28px,7vw,56px)/1.2 Georgia,serif;color:#fff1f6;text-shadow:0 2px 18px #000;pointer-events:none}
+button{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 5vh);font:600 18px Georgia,serif;padding:14px 30px;border:0;border-radius:40px;background:#fbd3e2;color:#4a0f2a;white-space:nowrap;cursor:pointer}
+</style>
+</head>
+<body>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+let R;
+try{R=new THREE.WebGLRenderer({antialias:true,alpha:true})}catch(e){document.body.textContent='Bu cihazda 3D görüntü açılamadı.';throw e}
+R.setPixelRatio(Math.min(devicePixelRatio,2));
+R.outputEncoding=THREE.sRGBEncoding;R.toneMapping=THREE.ACESFilmicToneMapping;
+R.shadowMap.enabled=true;R.shadowMap.type=THREE.PCFSoftShadowMap;
+document.body.appendChild(R.domElement);
+const sahne=new THREE.Scene(),kam=new THREE.PerspectiveCamera(32,1,.1,100);
+const buket=new THREE.Group();sahne.add(buket);
+sahne.add(new THREE.HemisphereLight(0xfff0f5,0x25301c,.55));
+function isik(renk,g,x,y,z,golge){
+  const l=new THREE.DirectionalLight(renk,g);l.position.set(x,y,z);
+  if(golge){l.castShadow=true;l.shadow.mapSize.set(2048,2048);l.shadow.bias=-.0005;l.shadow.normalBias=.03;l.shadow.radius=3;
+    Object.assign(l.shadow.camera,{left:-10,right:10,top:10,bottom:-10})}
+  sahne.add(l);
+}
+isik(0xfff2e0,1.05,4,6,7,true);isik(0xaab8ff,.7,-6,3,-4);isik(0xff9ec4,.35,-4,-1,5);
+
+let tohum=7;const rnd=()=>(tohum=(tohum*16807)%2147483647)/2147483647;
+function doku(yaprak,kabartma){
+  const c=document.createElement('canvas');c.width=256;c.height=512;
+  const x=c.getContext('2d');
+  const gec=(x0,y0,x1,y1,d)=>{const g=x.createLinearGradient(x0,y0,x1,y1);d.forEach(([p,r])=>g.addColorStop(p,r));x.fillStyle=g;x.fillRect(0,0,256,512)};
+  if(kabartma){x.fillStyle='#888';x.fillRect(0,0,256,512)}
+  else if(yaprak)gec(0,0,0,512,[[0,'#2c4a22'],[1,'#527a35']]);
+  else{
+    gec(0,0,0,512,[[0,'#b9cc6a'],[.14,'#c2185b'],[.55,'#e85a93'],[1,'#fbd3e2']]);
+    gec(0,0,256,0,[[0,'rgba(255,248,250,.95)'],[.3,'rgba(255,235,242,0)'],[.7,'rgba(255,235,242,0)'],[1,'rgba(255,248,250,.95)']]);
+  }
+  for(let i=-9;i<=9;i++){
+    x.strokeStyle=kabartma?(i?'#aaa':'#333'):yaprak?'rgba(190,220,140,.3)':'rgba(150,10,80,.2)';
+    x.lineWidth=i?1.4:5;x.beginPath();x.moveTo(128+i*2,0);x.quadraticCurveTo(128+i*19,250,128+i*2,512);x.stroke();
+  }
+  if(!yaprak&&!kabartma){
+    for(let i=0;i<190;i++){
+      const py=50+rnd()*rnd()*340,px=128+(rnd()-.5)*150;
+      x.fillStyle='rgba(115,5,55,'+(.4+rnd()*.55)+')';x.beginPath();x.ellipse(px,py,1+rnd()*2.6,1+rnd()*4,0,0,7);x.fill();
+    }
+  }
+  for(let i=0;i<5000;i++){x.fillStyle=rnd()>.5?'rgba(255,255,255,.07)':'rgba(0,0,0,.05)';x.fillRect(rnd()*256,rnd()*512,2,2)}
+  const t=new THREE.CanvasTexture(c);t.flipY=false;t.anisotropy=8;
+  if(!kabartma)t.encoding=THREE.sRGBEncoding;
+  return t;
+}
+const mat=o=>new THREE.MeshStandardMaterial(Object.assign({side:THREE.DoubleSide,roughness:.55},o));
+const petalMat=mat({map:doku(false),bumpMap:doku(false,true),bumpScale:.025,emissive:0x2a0814});
+const yaprakMat=mat({map:doku(true),bumpMap:petalMat.bumpMap,bumpScale:.04,roughness:.45});
+const sapMat=mat({color:0x4d7030}),lifMat=mat({color:0xc9dc8a}),polenMat=mat({color:0x8a3310,roughness:1});
+
+const NU=28,NV=16;
+function sekillendir(g,boy,en,ac,faz){
+  const p=g.attributes.position;
+  let r=.08,y=0;
+  for(let i=0;i<=NU;i++){
+    const u=i/NU,t=(.04+.16*Math.sin(u*3)-.25*u*u)*(1-ac)+(.35+1.9*Math.pow(u,1.7))*ac;
+    if(i){r+=Math.sin(t)*boy/NU;y+=Math.cos(t)*boy/NU}
+    const w=en*Math.pow(Math.sin(Math.PI*Math.min(.995,.06+u*.94)),.85);
+    for(let j=0;j<=NV;j++){
+      const v=j/NV*2-1;
+      const k=v*v*w*.55-Math.exp(-v*v*40)*.04+Math.sin(u*22+faz+v)*.045*v*v*v*v*u;
+      p.setXYZ(i*(NV+1)+j,v*w,y+Math.sin(t)*k,r-Math.cos(t)*k);
+    }
+  }
+  p.needsUpdate=true;g.computeVertexNormals();
+}
+function parca(boy,en,ac,m){
+  const g=new THREE.PlaneGeometry(1,1,NV,NU),uv=g.attributes.uv;
+  for(let i=0;i<uv.count;i++)uv.setY(i,Math.floor(i/(NV+1))/NU);
+  sekillendir(g,boy,en,ac,rnd()*6);
+  const o=new THREE.Mesh(g,m);o.castShadow=o.receiveShadow=true;o.frustumCulled=false;return o;
+}
+const V=(x,y,z)=>new THREE.Vector3(x,y,z);
+function boru(noktalar,kalin,m,ust){
+  const o=new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(noktalar),32,kalin,10),m);
+  o.castShadow=true;(ust||buket).add(o);return o;
+}
+const cicekler=[];
+Array.from({length:15},(_,i)=>{const r=Math.sqrt((i+.3)/15)*2.8,q=i*2.399;
+  return [r*Math.cos(q),.55+r*Math.sin(q)*.78,1.5-r*r*.2,.95-r*.07]}).forEach(([x,y,z,b],n)=>{
+  const bas=V(x,y,z),yon=V(x*.32,.35+y*.15,.75).normalize();
+  boru([V(0,-4.2,0),V(x*.25,-2,z*.2),bas.clone().addScaledVector(yon,-.7),bas],.055,sapMat);
+  const c=new THREE.Group();c.position.copy(bas);c.scale.setScalar(b);
+  c.quaternion.setFromUnitVectors(V(0,1,0),yon);c.rotateY(rnd()*6);buket.add(c);
+  const parcalar=[];
+  for(let i=0;i<6;i++){
+    const ic=i%2,boy=ic?1.5:1.62,en=ic?.45:.33,m=parca(boy,en,0,petalMat);
+    m.rotation.y=i*Math.PI/3;if(ic)m.position.y=.03;c.add(m);parcalar.push({m,boy,en,faz:rnd()*6});
+  }
+  const lifler=new THREE.Group();c.add(lifler);
+  for(let i=0;i<7;i++){
+    const a=i*1.047+.5,orta=i==6,d=orta?0:.55,h=orta?1.45:1.05+rnd()*.25;
+    const uc=V(Math.sin(a)*d,h,Math.cos(a)*d);
+    boru([V(0,0,0),V(uc.x*.3,h*.6,uc.z*.3),uc],.016,lifMat,lifler);
+    const bas2=new THREE.Mesh(new THREE.SphereGeometry(.05,10,8),orta?lifMat:polenMat);
+    bas2.position.copy(uc);if(!orta){bas2.scale.set(2.4,.8,.9);bas2.rotation.y=rnd()*6}
+    bas2.castShadow=true;lifler.add(bas2);
+  }
+  cicekler.push({parcalar,lifler,gecikme:.3+n*.22,son:-1});
+});
+[[.3,-1.15,4.2,.55],[1.9,1.1,3.8,.5],[-1.9,1.05,4,.52],[3.3,-.5,3.4,.45],[-3,-.7,3.5,.46],[3.1,.9,3,.4]].forEach(([a,egim,boy,en])=>{
+  const m=parca(boy,en,.45,yaprakMat);m.position.set(0,-3.4,-.3);m.rotation.order='YXZ';m.rotation.set(egim*.25,a,egim*.3);buket.add(m);
+});
+
+
+// tomurcuklar
+const tomurcukMat=mat({map:petalMat.map,color:0xd8e8b0,bumpMap:petalMat.bumpMap,bumpScale:.02});
+[[-3.1,1.9,0],[3,2.2,-.3],[.7,3.5,-.2],[-1.3,3.2,0],[2.9,-.9,.3],[-3,-.6,.4]].forEach(([x,y,z])=>{
+  const b=V(x,y,z),yon=V(x*.35,.8,.2).normalize();
+  boru([V(0,-4.2,0),V(x*.3,-1.6,z),b.clone().addScaledVector(yon,-.6),b],.04,sapMat);
+  const g=new THREE.Group();g.position.copy(b);g.quaternion.setFromUnitVectors(V(0,1,0),yon);buket.add(g);
+  for(let i=0;i<3;i++){const m=parca(1.15,.27,0,tomurcukMat);m.rotation.y=i*Math.PI*2/3;g.add(m)}
+});
+// saplara bağlı yapraklar
+buket.children.filter(o=>o.isMesh&&o.material===sapMat).forEach(sap=>{
+  [.42,.56,.7].forEach(t=>{
+    const m=parca(1.2+rnd()*.9,.17+rnd()*.05,.3+rnd()*.25,yaprakMat);
+    m.position.copy(sap.geometry.parameters.path.getPointAt(t+rnd()*.08));
+    m.rotation.set(0,rnd()*6.28,0);buket.add(m);
+  });
+});
+// vazonun ağzından taşan yapraklar
+for(let i=0;i<14;i++){const m=parca(2.2+rnd()*1.2,.26,.36+rnd()*.14,yaprakMat);m.position.y=-2.7;m.rotation.y=i*2.399;buket.add(m)}
+// vazo ve masa
+const sir=mat({color:0xe8ddd0,roughness:.14,metalness:.15});
+const profil=[[0,-5.6],[.95,-5.6],[1.05,-5.45],[1.42,-4.7],[1.5,-4],[1.3,-3.3],[.92,-2.65],[.78,-2.3],[.92,-2],[.82,-1.98],[.7,-2.3]].map(([r,y])=>new THREE.Vector2(r,y));
+const vazo=new THREE.Mesh(new THREE.LatheGeometry(new THREE.SplineCurve(profil).getPoints(90),72),sir);
+vazo.castShadow=vazo.receiveShadow=true;buket.add(vazo);
+const bilezik=new THREE.Mesh(new THREE.TorusGeometry(.87,.045,12,72),mat({color:0xd4a54a,metalness:.7,roughness:.28}));
+bilezik.rotation.x=Math.PI/2;bilezik.position.y=-1.99;buket.add(bilezik);
+const masa=new THREE.Mesh(new THREE.CylinderGeometry(5,5,.3,72),mat({color:0x3a2119,roughness:.3}));
+masa.position.y=-5.76;masa.receiveShadow=true;sahne.add(masa);
+
+let t0=performance.now(),donX=0,donY=0,bas=null,surukledi=false;
+const sakin=matchMedia('(prefers-reduced-motion:reduce)').matches,el=R.domElement;
+el.onpointerdown=e=>{bas=[e.clientX,e.clientY];surukledi=false;el.setPointerCapture(e.pointerId)};
+el.onpointermove=e=>{
+  if(!bas)return;
+  const dx=e.clientX-bas[0],dy=e.clientY-bas[1];
+  if(Math.abs(dx)+Math.abs(dy)>3)surukledi=true;
+  donY+=dx*.006;donX=Math.max(-.5,Math.min(.7,donX+dy*.004));bas=[e.clientX,e.clientY];
+};
+el.onpointerup=()=>{if(bas&&!surukledi)t0=performance.now();bas=null};
+el.onpointercancel=()=>bas=null;
+function boyutla(){
+  const w=innerWidth,y=document.body.clientHeight;R.setSize(w,y);kam.aspect=w/y;kam.updateProjectionMatrix();
+  kam.position.set(0,1.2,Math.max(19,14.5/kam.aspect));kam.lookAt(0,-.9,0);
+}
+addEventListener('resize',boyutla);boyutla();
+R.setAnimationLoop(simdi=>{
+  const s=sakin?99:(simdi-t0)/1000;
+  cicekler.forEach(c=>{
+    let a=Math.max(0,Math.min(1,(s-c.gecikme)/3));a=.1+.9*a*a*(3-2*a);
+    if(a===c.son)return;c.son=a;
+    c.parcalar.forEach(p=>sekillendir(p.m.geometry,p.boy,p.en,a,p.faz));
+    c.lifler.scale.set(.15+.85*a,.6+.4*a,.15+.85*a);
+  });
+  buket.rotation.set(0,donY+(sakin?0:Math.sin(simdi/3500)*.22),0);
+  R.render(sahne,kam);
+});
+</script>
+</body>
+</html>
